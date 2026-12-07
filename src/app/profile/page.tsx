@@ -1,45 +1,13 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Bell, ChevronRight, Copy, Heart, LogOut, Refrigerator, Settings, Share, SquarePlus } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Copy, Heart, LogOut, Refrigerator, Settings, Share, SquarePlus } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { Button, Chip, PageHeader, RecipeCover } from '@/components/ui';
 import { useApp } from '@/lib/store';
-import { supabase } from '@/lib/supabase';
-import { VAPID_PUBLIC_KEY } from '@/lib/config';
+import { PushCard } from '@/components/Push';
 import { fmtDay } from '@/lib/format';
 import type { Lang } from '@/lib/types';
-
-function b64ToUint8(b64: string) {
-  const pad = '='.repeat((4 - (b64.length % 4)) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
-
-function PushToggle() {
-  const { t, me, notify } = useApp();
-  const [state, setState] = useState<'idle' | 'on' | 'denied' | 'unsupported'>('idle');
-  useEffect(() => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { setState('unsupported'); return; }
-    if (Notification.permission === 'denied') setState('denied');
-    navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => { if (s) setState('on'); }).catch(() => {});
-  }, []);
-  const enable = async () => {
-    if (!VAPID_PUBLIC_KEY) { notify(t('pushNotConfigured')); return; }
-    const perm = await Notification.requestPermission(); if (perm !== 'granted') { setState('denied'); return; }
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(VAPID_PUBLIC_KEY) });
-    const j = sub.toJSON();
-    const { error } = await supabase.from('push_subscriptions').upsert({ user_id: me, endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }, { onConflict: 'endpoint' });
-    if (error) notify(t('error')); else { setState('on'); notify(t('pushOn')); }
-  };
-  return (
-    <div className="card p-5">
-      <div className="flex items-center gap-3"><Bell size={20} /><span className="flex-1 font-semibold">{t('notifications')}</span>
-        {state === 'on' ? <span className="text-sm font-semibold text-sage">✓ {t('pushOn')}</span> : <Button size="sm" disabled={state === 'unsupported'} onClick={enable}>{t('enablePush').split(' ').slice(0, 1).join(' ')}</Button>}</div>
-      <p className="mt-2 text-sm muted">{state === 'denied' ? t('pushDenied') : state === 'on' ? '' : t('enablePush')}. {t('pushNeedsInstall')}</p>
-    </div>
-  );
-}
 
 export default function ProfilePage() {
   const { t, lang, profile, partner, household, actions, history, recipeById, favorites, me, notify } = useApp();
@@ -71,7 +39,7 @@ export default function ProfilePage() {
           )}
         </div>
 
-        <PushToggle />
+        <PushCard always />
 
         <div className="card divide-y hairline overflow-hidden">
           <Link href="/pantry" className="flex items-center gap-3 px-5 py-4"><Refrigerator size={20} /><span className="flex-1 font-medium">{t('pantry')}</span><ChevronRight size={18} className="muted" /></Link>

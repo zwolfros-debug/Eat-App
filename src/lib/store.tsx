@@ -266,16 +266,7 @@ function useAppState() {
   const nameOf = useCallback((id: string | null | undefined) => (id === me ? profile?.display_name : id === partner?.id ? partner?.display_name : '') || '—', [me, profile, partner]);
   const avgRating = useCallback((rid: string) => { const rs = ratings.filter((r) => r.recipe_id === rid); return rs.length ? rs.reduce((a, b) => a + b.stars, 0) / rs.length : null; }, [ratings]);
 
-  // ---------- push to partner ----------
-  const pushPartner = useCallback(async (key: DictKey, vars: Record<string, string>, url: string) => {
-    if (!partner || !session) return;
-    const pl = partner.language;
-    const title = translate(pl, key, { name: profile?.display_name ?? '', ...vars });
-    const body = vars.dish ?? vars.item ?? '';
-    try {
-      await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ title, body, url }) });
-    } catch { /* in-app notification still delivered via realtime */ }
-  }, [partner, session, profile]);
+  // Push notifications are sent by the server (DB trigger -> edge function 'send-push') for every notification row.
   const dishTitle = useCallback((rid: string, l: Lang) => recipeById.get(rid)?.tr[l].title ?? '', [recipeById]);
 
   // ---------- actions ----------
@@ -309,20 +300,17 @@ function useAppState() {
       };
       setSelections((s) => [...s.filter((x) => x.date !== today), row]);
       await exec({ table: 'meal_selections', action: 'upsert', values: { ...row }, onConflict: 'household_id,date' });
-      pushPartner('notif_dinner_selected', { dish: dishTitle(rid, partner?.language ?? lang) }, `/recipe?r=${recipeById.get(rid)?.slug}`);
     },
     async setDinnerStatus(status: DinnerStatus) {
       if (!me || !todaySelection) return;
       setSelections((s) => s.map((x) => (x.id === todaySelection.id ? { ...x, status, updated_by: me } : x)));
       await exec({ table: 'meal_selections', action: 'update', values: { status, updated_by: me }, match: { id: todaySelection.id } });
       if (status === 'completed') setHistory((h) => [{ id: uid(), recipe_id: todaySelection.recipe_id, cooked_on: today, cooked_by: me }, ...h]);
-      pushPartner(`notif_dinner_${status}` as DictKey, { dish: dishTitle(todaySelection.recipe_id, partner?.language ?? lang) }, '/');
     },
     async suggestDinner(rid: string) {
       if (!me || !todaySelection) return;
       setSelections((s) => s.map((x) => (x.id === todaySelection.id ? { ...x, suggested_recipe_id: rid, suggested_by: me } : x)));
       await exec({ table: 'meal_selections', action: 'update', values: { suggested_recipe_id: rid, suggested_by: me }, match: { id: todaySelection.id } });
-      pushPartner('notif_dinner_suggested', { dish: dishTitle(rid, partner?.language ?? lang) }, '/');
     },
     async acceptSuggestion() {
       if (!todaySelection?.suggested_recipe_id) return;
@@ -333,8 +321,6 @@ function useAppState() {
       const row: PlanEntry = { id: uid(), household_id: hid, date, meal, recipe_id: rid, servings, added_by: me };
       setPlan((p) => [...p, row]);
       await exec({ table: 'weekly_plans', action: 'insert', values: { ...row } });
-      const last = LS.get<number>('ot.lastMenuPush', 0);
-      if (Date.now() - last > 10 * 60_000) { LS.set('ot.lastMenuPush', Date.now()); pushPartner('notif_menu_changed', { dish: dishTitle(rid, partner?.language ?? lang) }, '/plan'); }
     },
     async removePlan(id: string) {
       setPlan((p) => p.filter((x) => x.id !== id));
@@ -350,22 +336,30 @@ function useAppState() {
       const lines = buildShoppingLines(entries, recipeById, ingredientById);
       const old = shopping.filter((s) => s.source === 'plan');
       const checkedKeys = new Set(old.filter((o) => o.checked).map((o) => `${o.ingredient_id}|${o.unit ?? ''}|${o.amount ?? ''}`));
+      const assignedBy = new Map(old.filter((o) => o.assigned_to).map((o) => [o.ingredient_id, o.assigned_to]));
       const rows: ShoppingItem[] = lines.map((l) => ({
         id: uid(), list_id: listId, household_id: hid, ingredient_id: l.ingredient_id, name: lang === 'ru' ? l.name_ru : l.name_uk,
         amount: l.amount, unit: l.unit, aisle: l.aisle, checked: checkedKeys.has(`${l.ingredient_id}|${l.unit ?? ''}|${l.amount ?? ''}`),
-        checked_by: null, source: 'plan', added_by: me, created_at: new Date().toISOString(),
+        checked_by: null, source: 'plan', assigned_to: assignedBy.get(l.ingredient_id) ?? null, added_by: me, created_at: new Date().toISOString(),
       }));
       setShopping((s) => [...s.filter((x) => x.source !== 'plan'), ...rows]);
       await exec({ table: 'shopping_list_items', action: 'delete', match: { list_id: listId, source: 'plan' } });
       if (rows.length) await exec({ table: 'shopping_list_items', action: 'insert', values: rows as unknown as Record<string, unknown> });
       return rows.length;
     },
-    async addShopping(name: string, amount: number | null, unit: string | null, ingredientId: string | null, aisle: string) {
+    async addShopping(name: string, amount: number | null, unit: string | null, ingredientId: string | null, aisle: string, assignedTo: string | null = null) {
       if (!hid || !listId || !me) return;
-      const row: ShoppingItem = { id: uid(), list_id: listId, household_id: hid, ingredient_id: ingredientId, name, amount, unit, aisle, checked: false, checked_by: null, source: 'manual', added_by: me, created_at: new Date().toISOString() };
+      const row: ShoppingItem = { id: uid(), list_id: listId, household_id: hid, ingredient_id: ingredientId, name, amount, unit, aisle, checked: false, checked_by: null, source: 'manual', assigned_to: assignedTo, added_by: me, created_at: new Date().toISOString() };
       setShopping((s) => [...s, row]);
       await exec({ table: 'shopping_list_items', action: 'insert', values: { ...row } });
-      pushPartner('notif_shopping_added', { item: name }, '/shopping');
+    },
+    async assignShopping(id: string, userId: string | null) {
+      setShopping((s) => s.map((x) => (x.id === id ? { ...x, assigned_to: userId } : x)));
+      await exec({ table: 'shopping_list_items', action: 'update', values: { assigned_to: userId }, match: { id } });
+    },
+    async sendTestPush() {
+      const { error } = await supabase.rpc('send_test_push');
+      if (error) throw error;
     },
     async toggleShopping(id: string) {
       const it = shopping.find((s) => s.id === id); if (!it) return;

@@ -36,7 +36,7 @@ export interface MealSelection {
 export interface PlanEntry { id: string; household_id: string; date: string; meal: MealType; recipe_id: string; servings: number; added_by: string | null }
 export interface ShoppingItem {
   id: string; list_id: string; household_id: string; ingredient_id: string | null; name: string; amount: number | null; unit: string | null;
-  aisle: string; checked: boolean; checked_by: string | null; source: 'manual' | 'plan'; added_by: string | null; created_at: string;
+  aisle: string; checked: boolean; checked_by: string | null; source: 'manual' | 'plan'; assigned_to: string | null; added_by: string | null; created_at: string;
 }
 export interface PantryItem { id: string; household_id: string; ingredient_id: string | null; name: string; amount: number | null; unit: string | null; expires_on: string | null; added_by: string | null; created_at: string }
 export interface Rating { user_id: string; recipe_id: string; stars: number }

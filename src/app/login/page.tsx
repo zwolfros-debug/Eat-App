@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { supabase } from '@/lib/supabase';
+import { getRemember, setRemember, supabase } from '@/lib/supabase';
 import { parseDbError, useApp } from '@/lib/store';
 import { Button } from '@/components/ui';
 import type { Lang } from '@/lib/types';
@@ -12,12 +12,13 @@ export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false); const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false); const [info, setInfo] = useState(''); const [remember, setRem] = useState(true);
+  useEffect(() => { setRem(getRemember()); try { const e = localStorage.getItem('ot.email'); if (e) setEmail(e); } catch { /* ignore */ } }, []);
 
   useEffect(() => { if (status === 'ready' || status === 'onboarding') router.replace('/'); }, [status, router]);
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setInfo('');
+    e.preventDefault(); setBusy(true); setInfo(''); setRemember(remember); try { if (remember) localStorage.setItem('ot.email', email.trim()); else localStorage.removeItem('ot.email'); } catch { /* ignore */ }
     try {
       if (mode === 'in') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -57,6 +58,9 @@ export default function LoginPage() {
           {mode === 'up' && <input required className="w-full rounded-2xl bg-white/10 px-4 py-3.5 text-cream-50 placeholder:text-cream-400 outline-none focus:bg-white/15" placeholder={t('yourName')} value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" />}
           <input required type="email" inputMode="email" autoComplete="email" className="w-full rounded-2xl bg-white/10 px-4 py-3.5 text-cream-50 placeholder:text-cream-400 outline-none focus:bg-white/15" placeholder={t('email')} value={email} onChange={(e) => setEmail(e.target.value)} />
           <input required type="password" minLength={8} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} className="w-full rounded-2xl bg-white/10 px-4 py-3.5 text-cream-50 placeholder:text-cream-400 outline-none focus:bg-white/15" placeholder={t('password')} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <label className="flex items-center gap-3 px-1 py-1 text-sm text-cream-200">
+            <input type="checkbox" checked={remember} onChange={(e) => setRem(e.target.checked)} className="h-5 w-5 accent-[#B5652E]" />{t('rememberMe')}
+          </label>
           {info && <p className="rounded-2xl bg-white/10 px-4 py-3 text-sm">{info}</p>}
           <Button type="submit" size="lg" disabled={busy} className="w-full !bg-cream-100 !text-ink-900">{mode === 'in' ? t('signIn') : t('signUp')}</Button>
           <button type="button" onClick={() => setMode(mode === 'in' ? 'up' : 'in')} className="w-full py-2 text-sm text-cream-300">{mode === 'in' ? t('noAccount') : t('haveAccount')}</button>

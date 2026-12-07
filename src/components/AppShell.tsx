@@ -14,8 +14,9 @@ const NAV = [
 ] as const;
 
 export function BottomNav() {
-  const path = usePathname(); const { t, shopping } = useApp();
-  const open = shopping.filter((s) => !s.checked).length;
+  const path = usePathname(); const { t, shopping, me } = useApp();
+  const mine = shopping.filter((s) => !s.checked && s.assigned_to === me).length;
+  const open = mine || shopping.filter((s) => !s.checked).length;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t hairline bg-[color:var(--bg)]/85 pb-[var(--safe-bottom)] backdrop-blur-xl">
       <div className="mx-auto grid max-w-xl grid-cols-5">

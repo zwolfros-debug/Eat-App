@@ -6,6 +6,7 @@ import { ChefHat, Heart, Play, Refrigerator, Shuffle, Sparkles } from 'lucide-re
 import { useMemo, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { NotificationBell } from '@/components/Notifications';
+import { PushCard } from '@/components/Push';
 import { RecipePicker } from '@/components/RecipePicker';
 import { Button, Chip, Rail, RecipeCover, Stars } from '@/components/ui';
 import { useApp } from '@/lib/store';
@@ -133,6 +134,21 @@ function Generator() {
   );
 }
 
+function MyShopping() {
+  const { t, shopping, me } = useApp();
+  const mine = shopping.filter((s) => !s.checked && s.assigned_to === me);
+  if (!mine.length) return null;
+  return (
+    <div className="mt-6 px-5">
+      <Link href="/shopping?who=me" className="card flex items-center gap-3 p-4">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-sage/15 text-xl">🛒</span>
+        <span className="flex-1"><span className="block font-display font-bold">{t('shopMineCount', { n: mine.length })}</span>
+          <span className="block truncate text-sm muted">{mine.slice(0, 4).map((s) => s.name).join(' · ')}</span></span>
+      </Link>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const { t, lang, profile, recipes, favoriteIds, ratings, history, pantry, today, recipeById, avgRating } = useApp();
   const h = viennaHour();
@@ -167,6 +183,8 @@ export default function HomePage() {
         <h1 className="h-display mb-6 mt-7 text-[34px] leading-[1.05]">{t('heroQuestion')}</h1>
       </header>
       <TodayCard />
+      <MyShopping />
+      <div className="mt-6 px-5"><PushCard /></div>
       <Generator />
       <Rail title={t('recommendedForYou')} recipes={rails.forYou} />
       <Rail title={t('ourFavorites')} recipes={rails.favs} />

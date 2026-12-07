@@ -28,7 +28,7 @@ export function NotificationBell() {
             const r = n.payload.recipe_id ? recipeById.get(n.payload.recipe_id) : undefined;
             return (
               <li key={n.id} className="py-3">
-                <Link href={r ? `/recipe?r=${r.slug}` : n.type === 'menu_changed' ? '/plan' : n.type === 'shopping_added' ? '/shopping' : '/'} onClick={() => setOpen(false)} className="flex gap-3">
+                <Link href={r ? `/recipe?r=${r.slug}` : n.type === 'menu_changed' ? '/plan' : n.type === 'shopping_added' ? '/shopping' : n.type === 'shopping_assigned' ? '/shopping?who=me' : '/'} onClick={() => setOpen(false)} className="flex gap-3">
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? 'bg-transparent' : 'bg-accent'}`} />
                   <span className="flex-1">
                     <span className="block text-[15px] font-medium">{text(n.type, n.payload, n.actor_id)}</span>
